@@ -1,0 +1,111 @@
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'news_impact') THEN
+    CREATE TYPE news_impact AS ENUM ('LOW','MEDIUM','HIGH');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'alert_status') THEN
+    CREATE TYPE alert_status AS ENUM ('PENDING','SENT','FAILED','SKIPPED');
+  END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  tz TEXT NOT NULL DEFAULT 'America/New_York',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS news_events (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  time_utc TIMESTAMPTZ NOT NULL,
+  currency TEXT NOT NULL,
+  impact news_impact NOT NULL,
+  speaker TEXT,
+  category TEXT,
+  forecast TEXT,
+  previous TEXT,
+  actual TEXT,
+  source TEXT NOT NULL DEFAULT 'tradingeconomics',
+  ingested_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_news_time ON news_events (time_utc);
+CREATE INDEX IF NOT EXISTS idx_news_currency_time ON news_events (currency, time_utc);
+CREATE INDEX IF NOT EXISTS idx_news_impact_time ON news_events (impact, time_utc);
+
+CREATE TABLE IF NOT EXISTS user_news_preferences (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  impacts news_impact[] NOT NULL DEFAULT ARRAY['MEDIUM','HIGH']::news_impact[],
+  currencies TEXT[] NOT NULL DEFAULT ARRAY['USD'],
+  quiet_hours JSONB NOT NULL DEFAULT jsonb_build_object('start_local','22:00','end_local','07:00'),
+  block_window_minutes INTEGER NOT NULL DEFAULT 15,
+  digest_on_session_start BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS alerts_queue (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  news_event_id TEXT NOT NULL REFERENCES news_events(id) ON DELETE CASCADE,
+  scheduled_for TIMESTAMPTZ NOT NULL,
+  status alert_status NOT NULL DEFAULT 'PENDING',
+  attempt_count INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_alerts_sched ON alerts_queue (scheduled_for);
+CREATE INDEX IF NOT EXISTS idx_alerts_user_sched ON alerts_queue (user_id, scheduled_for);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  start_utc TIMESTAMPTZ NOT NULL,
+  end_utc TIMESTAMPTZ,
+  planned_end_utc TIMESTAMPTZ,
+  breaks JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS trades (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  platform TEXT,
+  account_id TEXT,
+  symbol TEXT,
+  side TEXT,
+  size NUMERIC,
+  entry_time TIMESTAMPTZ,
+  exit_time TIMESTAMPTZ,
+  entry_price NUMERIC,
+  exit_price NUMERIC,
+  stop NUMERIC,
+  tp NUMERIC,
+  pnl NUMERIC,
+  tags TEXT[],
+  screenshots JSONB,
+  annotations JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS journal_entries (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  trade_id UUID REFERENCES trades(id) ON DELETE SET NULL,
+  emotion TEXT,
+  reason_close TEXT,
+  notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS coach_events (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  trade_id UUID REFERENCES trades(id) ON DELETE SET NULL,
+  session_id UUID REFERENCES sessions(id) ON DELETE SET NULL,
+  type TEXT NOT NULL,
+  rule_triggered TEXT,
+  confidence NUMERIC,
+  accepted BOOLEAN,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

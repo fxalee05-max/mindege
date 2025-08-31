@@ -1,0 +1,5 @@
+INSERT INTO news_events(id,title,time_utc,currency,impact,source)
+VALUES
+ ('te:demo1','FOMC Press Conference', NOW() + INTERVAL '45 minutes','USD','HIGH','tradingeconomics'),
+ ('te:demo2','ECB Rate Decision',     NOW() + INTERVAL '3 hours','EUR','HIGH','tradingeconomics')
+ON CONFLICT (id) DO NOTHING;

@@ -1,0 +1,43 @@
+const express = require('express');
+const cors = require('cors');
+require('dotenv').config();
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+const PORT = process.env.PORT || 8080;
+
+// Health endpoint
+app.get('/api/v1/health', (req, res) => {
+  res.json({ ok: true, ts: new Date().toISOString() });
+});
+
+// Demo news endpoint
+app.get('/api/v1/news', (req, res) => {
+  res.json({
+    page: 1,
+    limit: 10,
+    total: 2,
+    items: [
+      {
+        id: 'te:demo1',
+        title: 'FOMC Press Conference',
+        time_utc: new Date(Date.now() + 45*60000).toISOString(),
+        currency: 'USD',
+        impact: 'HIGH'
+      },
+      {
+        id: 'te:demo2',
+        title: 'ECB Rate Decision',
+        time_utc: new Date(Date.now() + 3*3600000).toISOString(),
+        currency: 'EUR',
+        impact: 'HIGH'
+      }
+    ]
+  });
+});
+
+app.listen(PORT, () => {
+  console.log(`MindEdge API running → http://localhost:${PORT}/api/v1`);
+});
